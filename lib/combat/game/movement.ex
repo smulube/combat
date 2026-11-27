@@ -13,9 +13,14 @@ defmodule Combat.Game.Movement do
     |> translate(input, dt, obstacles)
   end
 
-  # decrement the cooldown field by the dt tick interval
+  # decrement the three cooldown fields by the dt tick interval
   defp tick_cooldowns(%Tank{} = tank, dt) do
-    %{tank | turn_cooldown: max(tank.turn_cooldown - dt, 0.0)}
+    %{
+      tank
+      | turn_cooldown: max(tank.turn_cooldown - dt, 0.0),
+        reload: max(tank.reload - dt, 0.0),
+        spin: max(tank.spin - dt, 0.0)
+    }
   end
 
   # the tank should only rotate when cooldown reaches 0

@@ -17,13 +17,19 @@ defmodule Combat.Game.State do
     time_left: 136.0,
     status: :waiting,
     winner: nil,
-    next_id: 1
+    next_id: 1,
+    events: []
   ]
 
   @typedoc """
   The two possible slots (representing the players) that a game may have.
   """
   @type slot() :: :p1 | :p2
+
+  @typedoc """
+  A single event triggered by the player or by the game engine.
+  """
+  @type event() :: %{type: :fire, by: slot()}
 
   @typedoc """
   Represents the current game state.
@@ -37,6 +43,7 @@ defmodule Combat.Game.State do
           time_left: float(),
           status: :waiting | :playing | :over,
           winner: slot() | :draw | nil,
-          next_id: pos_integer()
+          next_id: pos_integer(),
+          events: [event()]
         }
 end

@@ -3,8 +3,7 @@ defmodule Combat.Game do
   Game exposes functions which are the public API of the core game engine.
   """
 
-  alias Combat.Game.Collision
-  alias Combat.Game.{Arena, State, Tank, Input, Movement}
+  alias Combat.Game.{Arena, State, Tank, Input, Movement, Weapons, Collision}
 
   @doc """
   Initialises a new game.
@@ -44,6 +43,7 @@ defmodule Combat.Game do
   def tick(%State{status: :playing} = state, dt) do
     state
     |> move_tanks(dt)
+    |> Weapons.fire_shells()
   end
 
   def tick(%State{} = state, _dt), do: state

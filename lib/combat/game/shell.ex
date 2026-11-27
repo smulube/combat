@@ -6,6 +6,12 @@ defmodule Combat.Game.Shell do
 
   alias Combat.Game.{Vec, State}
 
+  # the speed of a shell
+  @speed 80.0
+
+  # the lifetime of the shell in seconds
+  @lifetime 1.5
+
   @enforce_keys [:id, :owner, :pos, :vel, :ttl]
   defstruct [:id, :owner, :pos, :vel, :ttl]
 
@@ -21,4 +27,16 @@ defmodule Combat.Game.Shell do
           vel: Vec.t(),
           ttl: float()
         }
+
+  @doc """
+  Returns the speed attribute of the shell.
+  """
+  @spec speed() :: float()
+  def speed(), do: @speed
+
+  @doc """
+  Returns the lifetime in seconds of the shell.
+  """
+  @spec lifetime() :: float()
+  def lifetime(), do: @lifetime
 end
