@@ -4,13 +4,16 @@ defmodule Combat.Game.Shell do
   game.
   """
 
-  alias Combat.Game.{Vec, State}
+  alias Combat.Game.{Vec, State, Arena}
 
   # the speed of a shell
   @speed 80.0
 
   # the lifetime of the shell in seconds
   @lifetime 1.5
+
+  # the size of the shell
+  @size 1.5
 
   @enforce_keys [:id, :owner, :pos, :vel, :ttl]
   defstruct [:id, :owner, :pos, :vel, :ttl]
@@ -39,4 +42,18 @@ defmodule Combat.Game.Shell do
   """
   @spec lifetime() :: float()
   def lifetime(), do: @lifetime
+
+  @doc """
+  Returns the size of the shell.
+  """
+  @spec size() :: float()
+  def size(), do: @size
+
+  @doc """
+  Returns the bounds of the shell as a rect.
+  """
+  @spec bounds(t()) :: Arena.rect()
+  def bounds(%__MODULE__{pos: {x, y}}) do
+    %{x: x - @size / 2.0, y: y - @size / 2.0, w: @size, h: @size}
+  end
 end

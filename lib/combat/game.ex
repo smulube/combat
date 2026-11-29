@@ -42,8 +42,11 @@ defmodule Combat.Game do
   @spec tick(State.t(), float()) :: State.t()
   def tick(%State{status: :playing} = state, dt) do
     state
+    |> clear_events()
     |> move_tanks(dt)
     |> Weapons.fire_shells()
+    |> Weapons.move_shells(dt)
+    |> Weapons.resolve_shell_walls()
   end
 
   def tick(%State{} = state, _dt), do: state
@@ -82,5 +85,9 @@ defmodule Combat.Game do
       end
 
     %{state | tanks: %{p1: new_p1, p2: new_p2}}
+  end
+
+  defp clear_events(%State{} = state) do
+    %{state | events: []}
   end
 end
