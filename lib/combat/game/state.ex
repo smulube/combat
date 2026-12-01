@@ -29,7 +29,7 @@ defmodule Combat.Game.State do
   @typedoc """
   A single event triggered by the player or by the game engine.
   """
-  @type event() :: %{type: :fire, by: slot()}
+  @type event() :: %{type: :fire, by: slot()} | %{type: :hit, victim: slot(), by: slot()}
 
   @typedoc """
   Represents the current game state.

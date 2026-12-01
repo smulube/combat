@@ -258,4 +258,87 @@ defmodule Combat.Game.WeaponsTest do
       assert [%Shell{id: 2, owner: :p2}] = state.shells
     end
   end
+
+  describe "resolve_shell_hits/1" do
+    setup do
+      state =
+        Arenas.open_field()
+        |> Game.new()
+        |> Game.start()
+
+      %{state: state, victim: state.tanks.p1, shooter: state.tanks.p2}
+    end
+
+    test "shell hitting an enemy tank scores and is removed", %{state: state, victim: victim} do
+      shell_p1 = %Shell{
+        id: 1,
+        owner: :p1,
+        pos: {80.0, 75.0},
+        vel: {80.0, 0.0},
+        ttl: Shell.lifetime()
+      }
+
+      shell_p2 = %Shell{
+        id: 2,
+        owner: :p2,
+        pos: victim.pos,
+        vel: {80.0, 0.0},
+        ttl: Shell.lifetime()
+      }
+
+      spin_time = Tank.spin_time()
+
+      assert %State{
+               shells: [^shell_p1],
+               scores: %{p2: 1, p1: 0},
+               tanks: %{p1: %Tank{spin: ^spin_time}, p2: %Tank{spin: +0.0}},
+               events: [%{type: :hit, by: :p2, victim: :p1}]
+             } =
+               %{state | shells: [shell_p2, shell_p1]} |> Weapons.resolve_shell_hits()
+    end
+
+    test "shell overlapping self does nothing and is not removed", %{
+      state: state,
+      shooter: shooter
+    } do
+      shell = %Shell{
+        id: 1,
+        owner: :p2,
+        pos: shooter.pos,
+        vel: {80.0, 0.0},
+        ttl: Shell.lifetime()
+      }
+
+      assert %State{
+               shells: [^shell],
+               scores: %{p2: 0, p1: 0},
+               tanks: %{p1: %Tank{spin: +0.0}, p2: %Tank{spin: +0.0}},
+               events: []
+             } =
+               %{state | shells: [shell]} |> Weapons.resolve_shell_hits()
+    end
+
+    test "shell overlapping an already spinning victim does nothing", %{
+      state: state,
+      victim: victim
+    } do
+      shell = %Shell{
+        id: 1,
+        owner: :p2,
+        pos: victim.pos,
+        vel: {80.0, 0.0},
+        ttl: Shell.lifetime()
+      }
+
+      assert %State{
+               shells: [^shell],
+               scores: %{p2: 0, p1: 0},
+               tanks: %{p1: %Tank{spin: 0.3}, p2: %Tank{spin: +0.0}},
+               events: []
+             } =
+               %{state | shells: [shell]}
+               |> update_tank(:p1, spin: 0.3)
+               |> Weapons.resolve_shell_hits()
+    end
+  end
 end

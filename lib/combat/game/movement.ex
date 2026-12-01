@@ -24,7 +24,7 @@ defmodule Combat.Game.Movement do
   end
 
   # the tank should only rotate when cooldown reaches 0
-  defp rotate(%Tank{turn_cooldown: c} = tank, _input) when c > 0.0, do: tank
+  defp rotate(%Tank{turn_cooldown: c, spin: s} = tank, _input) when c > 0.0 or s > 0.0, do: tank
 
   defp rotate(%Tank{} = tank, %Input{} = input) do
     rotation =
@@ -47,6 +47,8 @@ defmodule Combat.Game.Movement do
         %{tank | dir: Vec.rotate_dir(tank.dir, rotation), turn_cooldown: Tank.turn_interval()}
     end
   end
+
+  defp translate(%Tank{spin: s} = tank, _input, _dt, _obstacles) when s > 0.0, do: tank
 
   defp translate(%Tank{} = tank, %Input{} = input, dt, obstacles) do
     speed_factor =

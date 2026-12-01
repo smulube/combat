@@ -46,6 +46,24 @@ defmodule Combat.Game.Weapons do
     %{state | shells: shells}
   end
 
+  @doc """
+  Resolve any hits by shells on a tank. If a shell is colliding with a tank we
+  must: 1) remove the shell, 2) increment the score of the owner by 1, set the
+  victim's spin to spin_time, add an event `%{type: :hit, victim: :p1, by: :p2}
+  """
+  @spec resolve_shell_hits(State.t()) :: State.t()
+  def resolve_shell_hits(%State{} = state) do
+    Enum.reduce(state.shells, %{state | shells: []}, fn shell, acc ->
+      victim = acc.tanks[other(shell.owner)]
+
+      if hit?(shell, victim) do
+        apply_hit(acc, shell, victim)
+      else
+        %{acc | shells: [shell | acc.shells]}
+      end
+    end)
+  end
+
   @spec maybe_fire(State.t(), State.slot()) :: State.t()
   defp maybe_fire(%State{} = state, slot) do
     tank = state.tanks[slot]
@@ -96,5 +114,25 @@ defmodule Combat.Game.Weapons do
 
   defp move_shell(%Shell{} = shell, dt) do
     %{shell | pos: Vec.add(shell.pos, Vec.scale(shell.vel, dt))}
+  end
+
+  defp other(:p1), do: :p2
+  defp other(:p2), do: :p1
+
+  defp hit?(%Shell{} = shell, %Tank{spin: spin} = tank)
+       when spin == +0.0 do
+    Collision.overlaps?(Shell.bounds(shell), Tank.bounds(tank))
+  end
+
+  defp hit?(_, _), do: false
+
+  @spec apply_hit(State.t(), Shell.t(), Tank.t()) :: State.t()
+  defp apply_hit(%State{} = state, %Shell{} = shell, %Tank{} = victim) do
+    %{
+      state
+      | scores: Map.update!(state.scores, shell.owner, fn val -> val + 1 end),
+        tanks: Map.put(state.tanks, victim.id, %{victim | spin: Tank.spin_time()}),
+        events: state.events ++ [%{type: :hit, victim: victim.id, by: shell.owner}]
+    }
   end
 end

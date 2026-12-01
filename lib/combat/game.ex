@@ -47,6 +47,7 @@ defmodule Combat.Game do
     |> Weapons.fire_shells()
     |> Weapons.move_shells(dt)
     |> Weapons.resolve_shell_walls()
+    |> Weapons.resolve_shell_hits()
   end
 
   def tick(%State{} = state, _dt), do: state
