@@ -206,5 +206,61 @@ defmodule Combat.Game.MovementTest do
       assert_in_delta(x, 50.0, 1.0e-9)
       assert_in_delta(y, 52.12132034, 1.0e-6)
     end
+
+    test "spins if spin > 0.0", %{tank: tank} do
+      spin_interval = Tank.spin_interval()
+
+      tank = %{tank | spin: 0.4} |> Movement.move_tank(%Input{}, 0.01, [])
+      assert %Tank{dir: 5, turn_cooldown: ^spin_interval, spin: 0.39} = tank
+
+      # verify another tick doesn't spin more due to cooldown, but does
+      # decrement turn_cooldown
+      spin_interval = spin_interval - 0.01
+      tank = Movement.move_tank(tank, %Input{}, 0.01, [])
+      assert %Tank{dir: 5, turn_cooldown: ^spin_interval, spin: 0.38} = tank
+    end
+
+    test "ignores input while spinning", %{tank: tank} do
+      spin_interval = Tank.spin_interval()
+
+      pos = tank.pos
+
+      tank =
+        %{tank | spin: 0.4} |> Movement.move_tank(%Input{right: true, forward: true}, 0.01, [])
+
+      assert %Tank{pos: ^pos, dir: 5, turn_cooldown: ^spin_interval} = tank
+    end
+
+    test "when spin ends, tank control comes back", %{tank: tank} do
+      tank =
+        %{tank | dir: 4, spin: 0.01}
+        |> Movement.move_tank(%Input{forward: true}, 0.02, [])
+
+      assert %Tank{pos: {50.0, 50.6}, dir: 4} = tank
+    end
+
+    test "an existing turn cooldown delays the first spin step", %{tank: tank} do
+      tank =
+        %{tank | dir: 4, spin: 1.0, turn_cooldown: 0.08}
+        |> Movement.move_tank(%Input{}, 0.01, [])
+
+      assert %Tank{pos: {50.0, 50.0}, dir: 4, spin: 0.99, turn_cooldown: 0.07} = tank
+    end
+
+    test "spin interval cooldown carries over past the spin", %{tank: tank} do
+      tank =
+        %{tank | dir: 4, spin: 0.01, turn_cooldown: 0.04}
+        |> Movement.move_tank(%Input{}, 0.02, [])
+
+      assert %Tank{pos: {50.0, 50.0}, dir: 4, spin: +0.0, turn_cooldown: 0.02} = tank
+    end
+
+    test "reload keeps counting down through a spin", %{tank: tank} do
+      tank =
+        %{tank | dir: 4, spin: 0.04, reload: 0.3}
+        |> Movement.move_tank(%Input{}, 0.01, [])
+
+      assert %Tank{reload: 0.29, spin: 0.03} = tank
+    end
   end
 end

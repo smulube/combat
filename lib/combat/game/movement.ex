@@ -23,9 +23,21 @@ defmodule Combat.Game.Movement do
     }
   end
 
-  # the tank should only rotate when cooldown reaches 0
-  defp rotate(%Tank{turn_cooldown: c, spin: s} = tank, _input) when c > 0.0 or s > 0.0, do: tank
+  # spinning but also cooling down -> no change
+  defp rotate(%Tank{spin: s, turn_cooldown: c} = tank, _input) when s > 0.0 and c > 0.0, do: tank
 
+  # spinning, ready to turn -> one step clockwise, reset cooldown to spin_interval
+  defp rotate(%Tank{spin: s, turn_cooldown: c} = tank, _input) when s > 0.0 and c == 0.0 do
+    # clockwise rotation
+    rotation = 1
+
+    %{tank | dir: Vec.rotate_dir(tank.dir, rotation), turn_cooldown: Tank.spin_interval()}
+  end
+
+  # not spinning but cooling down -> no change
+  defp rotate(%Tank{turn_cooldown: c} = tank, _input) when c > 0.0, do: tank
+
+  # not spinning, ready to turn normally
   defp rotate(%Tank{} = tank, %Input{} = input) do
     rotation =
       case {input.left, input.right} do

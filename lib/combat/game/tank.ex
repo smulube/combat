@@ -25,6 +25,9 @@ defmodule Combat.Game.Tank do
   # the time in seconds a tank will spin after being hit
   @spin_time 1.0
 
+  # seconds per spin step
+  @spin_interval 0.05
+
   @typedoc """
   Defines the data structure for the tank (which is the player controlled
   vehicle).
@@ -67,6 +70,9 @@ defmodule Combat.Game.Tank do
   """
   @spec spin_time() :: float()
   def spin_time(), do: @spin_time
+
+  @spec spin_interval() :: float()
+  def spin_interval(), do: @spin_interval
 
   @doc """
   Returns the bounds of the tank in the same shape as arena walls meaning a
