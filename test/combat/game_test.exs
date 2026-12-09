@@ -3,7 +3,9 @@ defmodule Combat.GameTest do
   use ExUnitProperties
 
   alias Combat.Game
-  alias Combat.Game.{State, Arenas, Tank, Input, Collision}
+  alias Combat.Game.{State, Arenas, Tank, Input, Collision, Shell}
+  import Combat.GameHelpers
+
   doctest Combat.Game
 
   describe "new/1" do
@@ -164,6 +166,209 @@ defmodule Combat.GameTest do
       assert x2 < 81.75
       assert 50.0 = y2
     end
+
+    test "full hit and spin cycle from one tank to another", %{state: state} do
+      # Arrange: p1 faces east towards p2. p2 holds forward the whole time, so
+      # we can see that input is ignored while spinning and obeyed afterwards.
+      state =
+        state
+        |> Game.start()
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 0)
+        |> update_tank(:p2, pos: {70.0, 45.0}, dir: 8)
+        |> Game.set_input(:p1, %Input{fire: true})
+        |> Game.set_input(:p2, %Input{forward: true})
+
+      # Phase 1 - fire: one tick with fire held creates exactly one shell
+      state = Game.tick(state, 1 / 30)
+
+      assert %State{
+               shells: [%Shell{owner: :p1, pos: {x0, y0}}],
+               events: [%{type: :fire, by: :p1}]
+             } = state
+
+      # release fire so p1 can't shoot again and muddy the timeline
+      state = Game.set_input(state, :p1, %Input{})
+
+      # Act: record a timeline long enough for flight + spin + recovery, then
+      # find the hit rather than guessing which tick it lands on
+      states = run_history(state, 60)
+
+      hit_index =
+        Enum.find_index(states, fn s -> Enum.any?(s.events, &match?(%{type: :hit}, &1)) end)
+
+      assert hit_index, "expected p1's shell to hit p2 within 60 ticks"
+
+      {before_hit, [hit_state | after_hit]} = Enum.split(states, hit_index)
+
+      # Phase 2 - flight: one shell travelling east in a straight line, no score
+      assert Enum.all?(before_hit, fn s ->
+               match?(
+                 %State{
+                   scores: %{p1: 0, p2: 0},
+                   shells: [%Shell{owner: :p1, pos: {_, ^y0}}],
+                   tanks: %{p2: %Tank{spin: +0.0}}
+                 },
+                 s
+               )
+             end)
+
+      shell_xs = Enum.map(before_hit, fn %State{shells: [%Shell{pos: {x, _}}]} -> x end)
+      assert shell_xs == Enum.sort(shell_xs)
+      assert Enum.all?(shell_xs, &(&1 > x0))
+
+      # Phase 3 - hit: shell gone, p1 scores, p2 starts spinning
+      spin_time = Tank.spin_time()
+
+      assert %State{
+               shells: [],
+               scores: %{p1: 1, p2: 0},
+               tanks: %{p2: %Tank{spin: ^spin_time, pos: hit_pos}},
+               events: events
+             } = hit_state
+
+      assert %{type: :hit, victim: :p2, by: :p1} in events
+
+      # Phase 4 - spin-out: p2 holds forward but stays put while rotating
+      {spinning, recovered} = Enum.split_while(after_hit, fn s -> s.tanks.p2.spin > 0.0 end)
+
+      # the hit tick plus the spinning ticks should last about spin_time
+      assert_in_delta (length(spinning) + 1) / 30, spin_time, 2 / 30
+
+      assert Enum.all?(spinning, fn s -> s.tanks.p2.pos == hit_pos end)
+
+      spin_dirs = spinning |> Enum.map(fn s -> s.tanks.p2.dir end) |> Enum.uniq()
+      assert length(spin_dirs) > 1
+
+      # Phase 5 - recovery: spin is over and forward moves p2 again. It drives
+      # off in whatever direction the spin left it facing, so only check that
+      # it has left the spot where it was hit.
+      assert [_ | _] = recovered
+      assert Enum.all?(recovered, fn s -> s.tanks.p2.spin == 0.0 end)
+      assert Enum.all?(recovered, fn s -> s.scores == %{p1: 1, p2: 0} end)
+      assert List.last(recovered).tanks.p2.pos != hit_pos
+    end
+
+    test "game ends when time_left runs out, and allocates winner", %{state: state} do
+      state =
+        state
+        |> Game.start()
+
+      state = %{state | time_left: 1.5, scores: %{p1: 3, p2: 4}}
+
+      # Act: record a timeline long enough for game to end
+      states = run_history(state, 60)
+
+      final_state = List.last(states)
+
+      assert %State{status: :over, winner: :p2, events: [%{type: :game_over}], time_left: +0.0} =
+               final_state
+    end
+
+    test "holding fire creates never more than one shell at a time", %{state: state} do
+      state =
+        state
+        |> Game.start()
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 8)
+        |> Game.set_input(:p1, %Input{fire: true})
+
+      states = run_history(state, 60)
+
+      assert Enum.all?(states, fn s ->
+               Enum.count(s.shells, &(&1.owner == :p1)) <= 1
+             end)
+    end
+
+    test "holding fire launches multiple shells after cooldown", %{state: state} do
+      state =
+        state
+        |> Game.start()
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 8)
+        |> Game.set_input(:p1, %Input{fire: true})
+
+      states = run_history(state, 60)
+
+      events =
+        states
+        |> Enum.flat_map(& &1.events)
+
+      assert length(events) > 2
+    end
+
+    test "shells expire after their lifetime in open space", %{state: state} do
+      state =
+        state
+        |> Game.start()
+        # facing east
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 0)
+        |> update_tank(:p2, pos: {75.0, 75.0}, dir: 12)
+        |> Game.set_input(:p1, %Input{fire: true})
+
+      state = Game.tick(state, 1 / 30.0)
+
+      state = Game.set_input(state, :p1, %Input{})
+
+      states = run_history(state, 60)
+
+      shell_gone_index = Enum.find_index(states, &(&1.shells == []))
+      # expect shell to be gone around shell lifetime
+      assert_in_delta shell_gone_index, Shell.lifetime() / (1 / 30.0), 2
+
+      %State{shells: [%Shell{ttl: ttl}]} = Enum.at(states, shell_gone_index - 1)
+
+      assert_in_delta ttl, 1 / 30.0, 0.001
+
+      hits =
+        states
+        |> Enum.flat_map(& &1.events)
+        |> Enum.filter(&match?(%{type: :hit}, &1))
+
+      assert [] = hits
+    end
+  end
+
+  describe "snapshot/1" do
+    setup do
+      state =
+        Game.new(Arenas.open_field())
+        |> Game.start()
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 0)
+        |> update_tank(:p2, pos: {70.0, 45.0}, dir: 8)
+        |> Game.set_input(:p1, %Input{fire: true})
+        |> Game.set_input(:p2, %Input{forward: true})
+
+      # tick so the shell fires
+      state = Game.tick(state, 1 / 30)
+
+      # clear the fire input
+      state = Game.set_input(state, :p1, %Input{})
+
+      states = run_history(state, 60)
+
+      hit_index =
+        Enum.find_index(states, fn s -> Enum.any?(s.events, &match?(%{type: :hit}, &1)) end)
+
+      %{state: Enum.at(states, hit_index)}
+    end
+
+    test "survives json encoding (Jason)", %{state: state} do
+      snapshot =
+        Game.snapshot(state)
+
+      encoded_snapshot = Jason.encode!(snapshot)
+      decoded_snapshot = Jason.decode!(encoded_snapshot, keys: :atoms)
+
+      assert ^snapshot = decoded_snapshot
+    end
+
+    test "survives json encoding (JSON)", %{state: state} do
+      snapshot =
+        Game.snapshot(state)
+
+      encoded_snapshot = JSON.encode!(snapshot)
+      decoded_snapshot = Jason.decode!(encoded_snapshot, keys: :atoms)
+
+      assert ^snapshot = decoded_snapshot
+    end
   end
 
   describe "invariants" do
@@ -193,11 +398,6 @@ defmodule Combat.GameTest do
       end
     end
   end
-
-  defp run_history(state, ticks, dt \\ 1 / 30),
-    do: Enum.scan(1..ticks, state, fn _, s -> Game.tick(s, dt) end)
-
-  # defp run(state, ticks, dt \\ 1 / 30), do: run_history(state, ticks, dt) |> List.last()
 
   # input_gen() is a stream_data generator that returns a new value each time
   # StreamData asks for a value. Used to create the random movement for the

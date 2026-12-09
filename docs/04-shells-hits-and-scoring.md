@@ -91,8 +91,9 @@ threads the whole state through, letting each `maybe_fire/2` return an updated s
 - `resolve_shell_walls/1`: drop any shell whose position is inside any wall
   (`Collision.contains_point?/2`).
 
-Tunnelling check: a shell moving 80 u/s at 30 ticks/s travels ~2.7 units per tick. Walls are 10
-thick (border walls 2), so a shell can't skip through a wall in one step. If you ever make shells
+Tunnelling check: a shell moving 80 u/s at 30 ticks/s travels ~2.7 units per tick. Since guide 03
+builds arenas from 10 × 10 cells, every wall (border walls included) is at least 10 thick, so a
+shell can't skip through a wall in one step. If you ever make shells
 much faster, you'd need to test the *segment* the shell travelled, not just its end point. Write
 that down in a comment.
 

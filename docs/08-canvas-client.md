@@ -96,8 +96,11 @@ Export `createRenderer(canvas)`, returning `{ setArena(arena), draw(snapshot, my
     down), so it lines up for free
   - give each slot its own colour, and while `spinning` is true make the tank flash (alternate
     colours based on `performance.now()`)
-- **Shells:** `fillRect(x - 0.5, y - 0.5, 1.5, 1.5)` in the owner's colour, if you add `owner`
-  to the shell snapshot (a good small server change to make now).
+- **Shells:** `fillRect(x - 0.75, y - 0.75, 1.5, 1.5)`, a 1.5×1.5 square centred on the shell's
+  position, in the owner's colour if you add `owner` to the shell snapshot (a good small server
+  change to make now). In guide 04 the server treats a shell as a point, so this size is purely
+  visual. If you gave `Shell` a size of its own, draw the same size here so what players see
+  matches what the server checks.
 - **Your tank:** make it clear which one is yours, e.g. a small marker above it, or an outline.
 
 <details><summary>Hint: snapping rotated shapes for a chunkier look</summary>

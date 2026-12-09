@@ -30,4 +30,13 @@ defmodule Combat.Game.Arena do
           walls: [rect()],
           spawns: %{p1: spawn(), p2: spawn()}
         }
+
+  @typedoc """
+  Defines the public info returned to the client.
+  """
+  @type info() :: %{
+          width: number(),
+          height: number(),
+          walls: [rect()]
+        }
 end

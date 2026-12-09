@@ -3,8 +3,9 @@ defmodule Combat.Game do
   Game exposes functions which are the public API of the core game engine.
   """
 
-  alias Combat.Game.Collision
-  alias Combat.Game.{Arena, State, Tank, Input, Movement}
+  alias Combat.Game.{Arena, State, Tank, Input, Movement, Collision, Shell}
+
+  import Combat.Game.Weapons
 
   @doc """
   Initialises a new game.
@@ -43,10 +44,41 @@ defmodule Combat.Game do
   @spec tick(State.t(), float()) :: State.t()
   def tick(%State{status: :playing} = state, dt) do
     state
+    |> clear_events()
     |> move_tanks(dt)
+    |> fire_shells()
+    |> move_shells(dt)
+    |> resolve_shell_walls()
+    |> resolve_shell_hits()
+    |> expire_shells(dt)
+    |> tick_clock(dt)
   end
 
   def tick(%State{} = state, _dt), do: state
+
+  @doc """
+  Returns a snapshot of the game state for rending in the client.
+  """
+  @spec snapshot(State.t()) :: State.snapshot()
+  def snapshot(%State{} = state) do
+    %{
+      status: Atom.to_string(state.status),
+      time_left: Float.round(state.time_left, 1),
+      scores: state.scores,
+      winner: snapshot_winner(state.winner),
+      tanks: state.tanks |> Map.values() |> Enum.map(&Tank.snapshot/1),
+      shells: Enum.map(state.shells, &Shell.snapshot/1),
+      events: Enum.map(state.events, &event_snapshot/1)
+    }
+  end
+
+  @doc """
+  Returns a view of the arena info
+  """
+  @spec arena_info(State.t()) :: Arena.info()
+  def arena_info(%State{} = state) do
+    %{width: state.arena.width, height: state.arena.height, walls: state.arena.walls}
+  end
 
   @spec build_tank(State.slot(), Arena.spawn()) :: Tank.t()
   defp build_tank(id, {x, y, dir}) do
@@ -83,4 +115,44 @@ defmodule Combat.Game do
 
     %{state | tanks: %{p1: new_p1, p2: new_p2}}
   end
+
+  defp clear_events(%State{} = state) do
+    %{state | events: []}
+  end
+
+  defp tick_clock(%State{} = state, dt) do
+    %{state | time_left: max(state.time_left - dt, 0.0)}
+    |> maybe_end_game()
+  end
+
+  defp maybe_end_game(%State{time_left: +0.0} = state) do
+    %{
+      state
+      | status: :over,
+        winner: winner(state.scores),
+        events: state.events ++ [%{type: :game_over}]
+    }
+  end
+
+  defp maybe_end_game(%State{} = state), do: state
+
+  defp winner(%{p1: p1_score, p2: p2_score}) when p1_score > p2_score, do: :p1
+  defp winner(%{p1: p1_score, p2: p2_score}) when p2_score > p1_score, do: :p2
+  defp winner(_), do: :draw
+
+  defp snapshot_winner(nil), do: nil
+  defp snapshot_winner(winner), do: Atom.to_string(winner)
+
+  defp event_snapshot(%{type: :fire} = event),
+    do: %{type: Atom.to_string(event.type), by: Atom.to_string(event.by)}
+
+  defp event_snapshot(%{type: :hit} = event),
+    do: %{
+      type: Atom.to_string(event.type),
+      victim: Atom.to_string(event.victim),
+      by: Atom.to_string(event.by)
+    }
+
+  defp event_snapshot(%{type: :game_over} = event),
+    do: %{type: Atom.to_string(event.type)}
 end

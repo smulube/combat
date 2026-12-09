@@ -13,14 +13,31 @@ defmodule Combat.Game.Movement do
     |> translate(input, dt, obstacles)
   end
 
-  # decrement the cooldown field by the dt tick interval
+  # decrement the three cooldown fields by the dt tick interval
   defp tick_cooldowns(%Tank{} = tank, dt) do
-    %{tank | turn_cooldown: max(tank.turn_cooldown - dt, 0.0)}
+    %{
+      tank
+      | turn_cooldown: max(tank.turn_cooldown - dt, 0.0),
+        reload: max(tank.reload - dt, 0.0),
+        spin: max(tank.spin - dt, 0.0)
+    }
   end
 
-  # the tank should only rotate when cooldown reaches 0
+  # spinning but also cooling down -> no change
+  defp rotate(%Tank{spin: s, turn_cooldown: c} = tank, _input) when s > 0.0 and c > 0.0, do: tank
+
+  # spinning, ready to turn -> one step clockwise, reset cooldown to spin_interval
+  defp rotate(%Tank{spin: s, turn_cooldown: c} = tank, _input) when s > 0.0 and c == 0.0 do
+    # clockwise rotation
+    rotation = 1
+
+    %{tank | dir: Vec.rotate_dir(tank.dir, rotation), turn_cooldown: Tank.spin_interval()}
+  end
+
+  # not spinning but cooling down -> no change
   defp rotate(%Tank{turn_cooldown: c} = tank, _input) when c > 0.0, do: tank
 
+  # not spinning, ready to turn normally
   defp rotate(%Tank{} = tank, %Input{} = input) do
     rotation =
       case {input.left, input.right} do
@@ -42,6 +59,8 @@ defmodule Combat.Game.Movement do
         %{tank | dir: Vec.rotate_dir(tank.dir, rotation), turn_cooldown: Tank.turn_interval()}
     end
   end
+
+  defp translate(%Tank{spin: s} = tank, _input, _dt, _obstacles) when s > 0.0, do: tank
 
   defp translate(%Tank{} = tank, %Input{} = input, dt, obstacles) do
     speed_factor =
