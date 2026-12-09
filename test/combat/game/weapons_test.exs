@@ -341,4 +341,37 @@ defmodule Combat.Game.WeaponsTest do
                |> Weapons.resolve_shell_hits()
     end
   end
+
+  describe "expire_shells/2" do
+    setup do
+      state =
+        Arenas.open_field()
+        |> Game.new()
+        |> Game.start()
+
+      state =
+        %{
+          state
+          | shells: [%Shell{id: 1, owner: :p1, pos: {50.0, 50.0}, vel: {80.0, +0.0}, ttl: 0.2}]
+        }
+
+      %{state: state}
+    end
+
+    test "ticks down a shells ttl", %{state: state} do
+      state =
+        state
+        |> Weapons.expire_shells(0.1)
+
+      assert %State{shells: [%Shell{id: 1, owner: :p1, ttl: 0.1}]} = state
+    end
+
+    test "removes a shell when its ttl reaches zero", %{state: state} do
+      state =
+        state
+        |> Weapons.expire_shells(0.2)
+
+      assert %State{shells: []} = state
+    end
+  end
 end

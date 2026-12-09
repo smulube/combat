@@ -31,6 +31,16 @@ defmodule Combat.Game.Shell do
           ttl: float()
         }
 
+  @typedoc """
+  Description of a shell as is returned to the browser. Position fields are
+  returned rounded to two decimal places.
+  """
+  @type snapshot() :: %{
+          id: pos_integer(),
+          x: float(),
+          y: float()
+        }
+
   @doc """
   Returns the speed attribute of the shell.
   """
@@ -55,5 +65,17 @@ defmodule Combat.Game.Shell do
   @spec bounds(t()) :: Arena.rect()
   def bounds(%__MODULE__{pos: {x, y}}) do
     %{x: x - @size / 2.0, y: y - @size / 2.0, w: @size, h: @size}
+  end
+
+  @doc """
+  Snapshot a shell in form suitable for sending to clients.
+  """
+  @spec snapshot(t()) :: snapshot()
+  def snapshot(%__MODULE__{} = shell) do
+    %{
+      id: shell.id,
+      x: Float.round(elem(shell.pos, 0), 2),
+      y: Float.round(elem(shell.pos, 1), 2)
+    }
   end
 end

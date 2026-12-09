@@ -41,6 +41,19 @@ defmodule Combat.Game.Tank do
           spin: float()
         }
 
+  @typedoc """
+  Defines the data we return for a tank to the browser. In this object ids are
+  returned as strings, position floats are returned rounded to two decimal
+  places.
+  """
+  @type snapshot() :: %{
+          id: String.t(),
+          x: float(),
+          y: float(),
+          dir: Vec.dir(),
+          spinning: boolean()
+        }
+
   @doc """
   Returns the size attribute.
   """
@@ -81,5 +94,19 @@ defmodule Combat.Game.Tank do
   @spec bounds(t()) :: Arena.rect()
   def bounds(%Tank{pos: {x, y}}) do
     %{x: x - @size / 2, y: y - @size / 2, w: @size, h: @size}
+  end
+
+  @doc """
+  Snapshot a tank in form suitable for sending to clients.
+  """
+  @spec snapshot(t()) :: snapshot()
+  def snapshot(%Tank{} = tank) do
+    %{
+      id: Atom.to_string(tank.id),
+      x: Float.round(elem(tank.pos, 0), 2),
+      y: Float.round(elem(tank.pos, 1), 2),
+      dir: tank.dir,
+      spinning: tank.spin > 0.0
+    }
   end
 end

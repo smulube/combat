@@ -64,6 +64,19 @@ defmodule Combat.Game.Weapons do
     end)
   end
 
+  @doc """
+  Expire any shells that haven't hit a wall or another tank.
+  """
+  @spec expire_shells(State.t(), float()) :: State.t()
+  def expire_shells(%State{} = state, dt) do
+    shells =
+      state.shells
+      |> Enum.map(&decrement_shell(&1, dt))
+      |> Enum.filter(fn shell -> shell.ttl > 0.0 end)
+
+    %{state | shells: shells}
+  end
+
   @spec maybe_fire(State.t(), State.slot()) :: State.t()
   defp maybe_fire(%State{} = state, slot) do
     tank = state.tanks[slot]
@@ -114,6 +127,10 @@ defmodule Combat.Game.Weapons do
 
   defp move_shell(%Shell{} = shell, dt) do
     %{shell | pos: Vec.add(shell.pos, Vec.scale(shell.vel, dt))}
+  end
+
+  defp decrement_shell(%Shell{} = shell, dt) do
+    %{shell | ttl: max(shell.ttl - dt, 0.0)}
   end
 
   defp other(:p1), do: :p2

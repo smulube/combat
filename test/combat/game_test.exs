@@ -247,6 +247,128 @@ defmodule Combat.GameTest do
       assert Enum.all?(recovered, fn s -> s.scores == %{p1: 1, p2: 0} end)
       assert List.last(recovered).tanks.p2.pos != hit_pos
     end
+
+    test "game ends when time_left runs out, and allocates winner", %{state: state} do
+      state =
+        state
+        |> Game.start()
+
+      state = %{state | time_left: 1.5, scores: %{p1: 3, p2: 4}}
+
+      # Act: record a timeline long enough for game to end
+      states = run_history(state, 60)
+
+      final_state = List.last(states)
+
+      assert %State{status: :over, winner: :p2, events: [%{type: :game_over}], time_left: +0.0} =
+               final_state
+    end
+
+    test "holding fire creates never more than one shell at a time", %{state: state} do
+      state =
+        state
+        |> Game.start()
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 8)
+        |> Game.set_input(:p1, %Input{fire: true})
+
+      states = run_history(state, 60)
+
+      assert Enum.all?(states, fn s ->
+               Enum.count(s.shells, &(&1.owner == :p1)) <= 1
+             end)
+    end
+
+    test "holding fire launches multiple shells after cooldown", %{state: state} do
+      state =
+        state
+        |> Game.start()
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 8)
+        |> Game.set_input(:p1, %Input{fire: true})
+
+      states = run_history(state, 60)
+
+      events =
+        states
+        |> Enum.flat_map(& &1.events)
+
+      assert length(events) > 2
+    end
+
+    test "shells expire after their lifetime in open space", %{state: state} do
+      state =
+        state
+        |> Game.start()
+        # facing east
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 0)
+        |> update_tank(:p2, pos: {75.0, 75.0}, dir: 12)
+        |> Game.set_input(:p1, %Input{fire: true})
+
+      state = Game.tick(state, 1 / 30.0)
+
+      state = Game.set_input(state, :p1, %Input{})
+
+      states = run_history(state, 60)
+
+      shell_gone_index = Enum.find_index(states, &(&1.shells == []))
+      # expect shell to be gone around shell lifetime
+      assert_in_delta shell_gone_index, Shell.lifetime() / (1 / 30.0), 2
+
+      %State{shells: [%Shell{ttl: ttl}]} = Enum.at(states, shell_gone_index - 1)
+
+      assert_in_delta ttl, 1 / 30.0, 0.001
+
+      hits =
+        states
+        |> Enum.flat_map(& &1.events)
+        |> Enum.filter(&match?(%{type: :hit}, &1))
+
+      assert [] = hits
+    end
+  end
+
+  describe "snapshot/1" do
+    setup do
+      state =
+        Game.new(Arenas.open_field())
+        |> Game.start()
+        |> update_tank(:p1, pos: {25.0, 45.0}, dir: 0)
+        |> update_tank(:p2, pos: {70.0, 45.0}, dir: 8)
+        |> Game.set_input(:p1, %Input{fire: true})
+        |> Game.set_input(:p2, %Input{forward: true})
+
+      # tick so the shell fires
+      state = Game.tick(state, 1 / 30)
+
+      # clear the fire input
+      state = Game.set_input(state, :p1, %Input{})
+
+      states = run_history(state, 60)
+
+      hit_index =
+        Enum.find_index(states, fn s -> Enum.any?(s.events, &match?(%{type: :hit}, &1)) end)
+
+      %{state: Enum.at(states, hit_index)}
+    end
+
+    test "survives json encoding (Jason)", %{state: state} do
+      snapshot =
+        Game.snapshot(state)
+
+      encoded_snapshot = Jason.encode!(snapshot)
+      decoded_snapshot = Jason.decode!(encoded_snapshot, keys: :atoms)
+
+      assert ^snapshot = decoded_snapshot
+    end
+
+    test "survives json encoding (JSON)", %{state: state} do
+      snapshot =
+        Game.snapshot(state)
+
+      encoded_snapshot = JSON.encode!(snapshot)
+      decoded_snapshot = Jason.decode!(encoded_snapshot, keys: :atoms)
+
+      assert ^snapshot = decoded_snapshot
+    end
   end
 
   describe "invariants" do
