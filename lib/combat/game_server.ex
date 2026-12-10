@@ -2,7 +2,7 @@ defmodule Combat.GameServer do
   use GenServer
 
   alias Combat.Game
-  alias Combat.Game.{Arenas, Arena}
+  alias Combat.Game.{Arenas, Arena, State}
 
   @typedoc """
   The permitted options that can be passed to start_link
@@ -12,10 +12,19 @@ defmodule Combat.GameServer do
           | {:tick_ms, pos_integer()}
           | {:tick_ms, :manual}
           | {:arena, Arena.t()}
-          | {:name, atom()}
+          | {:name, GenServer.name()}
+
+  @typedoc false
+  @type state() :: %{
+          id: String.t(),
+          game: State.t(),
+          tick_ms: integer() | :manual,
+          next_tick_at: integer() | nil
+        }
 
   @default_tick_ms 33
 
+  @spec start_link([option()]) :: GenServer.on_start()
   def start_link(opts) do
     {genserver_opts, init_opts} = Keyword.split(opts, [:name])
 
