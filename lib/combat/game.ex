@@ -30,12 +30,15 @@ defmodule Combat.Game do
   end
 
   @doc """
-  Starts the game (sets status to :playing).
+  Starts the game, by changing the status to :playing if it is initially
+  :waiting. Any other status is returned unchanged.
   """
   @spec start(State.t()) :: State.t()
-  def start(%State{} = state) do
+  def start(%State{status: :waiting} = state) do
     %{state | status: :playing}
   end
+
+  def start(%State{} = state), do: state
 
   @doc """
   This function processes a single game tick, updating the state of a single

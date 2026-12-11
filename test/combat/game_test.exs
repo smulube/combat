@@ -53,8 +53,24 @@ defmodule Combat.GameTest do
   end
 
   describe "start/1" do
-    test "sets status to :playing" do
+    test "sets status to :playing if game is waiting" do
       state = Game.new(Arenas.open_field())
+
+      assert %State{status: :playing} = Game.start(state)
+    end
+
+    test "doesn't change status if game is over" do
+      state = Game.new(Arenas.open_field())
+
+      state = %{state | status: :over}
+
+      assert %State{status: :over} = Game.start(state)
+    end
+
+    test "doesn't change status if already playing" do
+      state = Game.new(Arenas.open_field())
+
+      state = %{state | status: :playing}
 
       assert %State{status: :playing} = Game.start(state)
     end

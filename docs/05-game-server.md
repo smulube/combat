@@ -150,6 +150,18 @@ Add `require Logger` and log at `:info` when a match starts and ends. Inside a G
 To see the tag, add `:match_id` to the `metadata:` list in the logger formatter config in
 `config/config.exs` (look for `config :logger, :default_formatter`).
 
+`config/dev.exs` sets its own `:default_formatter` format, `"[$level] $message\n"`, which
+overrides the one in `config.exs` during development and doesn't print metadata at all. To see
+`match_id=...` in `iex -S mix`, add `$metadata` to that format too, e.g.
+`"$metadata[$level] $message\n"`.
+
+<details><summary>Hint: the tag still doesn't show up?</summary>
+
+Logger metadata is per process. `Logger.metadata/1` in `init/1` tags only the GenServer's own
+process, so a log call in a client function such as `start_game/1` (which runs in the caller's
+process) won't carry it. Log from inside the callbacks instead.
+</details>
+
 ## Tests (`test/combat/game_server_test.exs`)
 
 New tools:
