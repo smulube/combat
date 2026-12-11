@@ -125,17 +125,18 @@ defmodule Combat.GameServer do
 
   @impl true
   def handle_info(:tick, state) do
-    # tick game
+    start = System.monotonic_time()
     game = Game.tick(state.game, state.dt)
+    duration = System.monotonic_time() - start
 
-    if state.game.status != game.status do
+    :telemetry.execute([:combat, :tick], %{duration: duration}, %{match_id: state.id})
+
+    if state.game.status != game.status and game.status == :over do
       Logger.info("Match ended")
     end
 
-    # broadcast state
     Phoenix.PubSub.broadcast(Combat.PubSub, topic(state.id), {:snapshot, Game.snapshot(game)})
 
-    # schedule next tick
     next_tick_at = next_tick(state.next_tick_at, state.tick_ms)
 
     {:noreply, %{state | game: game, next_tick_at: next_tick_at}}
@@ -153,5 +154,5 @@ defmodule Combat.GameServer do
     tick_ms / 1000
   end
 
-  defp tick_dt(_), do: @default_tick_ms / 1000
+  defp tick_dt(:manual), do: @default_tick_ms / 1000
 end
