@@ -385,6 +385,13 @@ defmodule Combat.GameTest do
 
       assert ^snapshot = decoded_snapshot
     end
+
+    test "snapshot always returns tanks in sorted order", %{state: state} do
+      snapshot = Game.snapshot(state)
+
+      tank_ids = snapshot.tanks |> Enum.map(fn t -> t.id end)
+      assert ["p1", "p2"] = tank_ids
+    end
   end
 
   describe "invariants" do

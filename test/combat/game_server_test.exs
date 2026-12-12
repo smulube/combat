@@ -11,11 +11,15 @@ defmodule Combat.GameServerTest do
       GameServer.start_game(pid)
       GameServer.set_input(pid, :p1, %Input{forward: true})
 
-      %{tanks: [%{id: "p1", x: initial_x}, %{id: "p2"}]} = GameServer.snapshot(pid)
+      %{tanks: initial_tanks} = GameServer.snapshot(pid)
+
+      %{x: initial_x} = Enum.find(initial_tanks, fn tank -> tank.id == "p1" end)
 
       Enum.each(1..30, fn _ -> send(pid, :tick) end)
 
-      %{tanks: [%{id: "p1", x: final_x}, %{id: "p2"}]} = GameServer.snapshot(pid)
+      %{tanks: final_tanks} = GameServer.snapshot(pid)
+
+      %{x: final_x} = Enum.find(final_tanks, fn tank -> tank.id == "p1" end)
 
       assert final_x > initial_x
     end

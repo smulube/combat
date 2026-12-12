@@ -69,7 +69,7 @@ defmodule Combat.Game do
       time_left: Float.round(state.time_left, 1),
       scores: state.scores,
       winner: snapshot_winner(state.winner),
-      tanks: state.tanks |> Map.values() |> Enum.map(&Tank.snapshot/1),
+      tanks: sorted_tanks(state.tanks),
       shells: Enum.map(state.shells, &Shell.snapshot/1),
       events: Enum.map(state.events, &event_snapshot/1)
     }
@@ -158,4 +158,10 @@ defmodule Combat.Game do
 
   defp event_snapshot(%{type: :game_over} = event),
     do: %{type: Atom.to_string(event.type)}
+
+  defp sorted_tanks(tanks) do
+    tanks
+    |> Enum.sort_by(fn {k, _} -> k end)
+    |> Enum.map(fn {_, v} -> Tank.snapshot(v) end)
+  end
 end
