@@ -143,7 +143,17 @@ defmodule Combat.GameServer do
   end
 
   defp next_tick(base_time, tick_ms) when is_integer(tick_ms) and tick_ms > 0 do
-    next_tick_at = base_time + tick_ms
+    now = System.monotonic_time(:millisecond)
+    candidate_tick_at = base_time + tick_ms
+
+    next_tick_at =
+      if candidate_tick_at < now - 5 * tick_ms do
+        Logger.warning("Game server lagging, fell behind by #{now - candidate_tick_at}ms")
+        now + tick_ms
+      else
+        candidate_tick_at
+      end
+
     Process.send_after(self(), :tick, next_tick_at, abs: true)
     next_tick_at
   end

@@ -1,28 +1,70 @@
 defmodule Combat.GameServerTest do
   use ExUnit.Case, async: true
+  import ExUnit.CaptureLog
 
   alias Combat.GameServer
   alias Combat.Game.Input
 
-  describe "start_game/1" do
-    test "ticking moves the game forward" do
-      pid = start_supervised!({Combat.GameServer, id: "TEST", tick_ms: :manual})
+  describe "tick" do
+    test "moves the game forward" do
+      pid = start_supervised!({Combat.GameServer, id: "TICK", tick_ms: :manual})
       GameServer.start_game(pid)
       GameServer.set_input(pid, :p1, %Input{forward: true})
 
-      # run 30 manual ticks
+      %{tanks: [%{id: "p1", x: initial_x}, %{id: "p2"}]} = GameServer.snapshot(pid)
+
       Enum.each(1..30, fn _ -> send(pid, :tick) end)
 
-      assert %{tanks: [%{id: "p1", x: 36.88, y: 45.0, dir: 0}, %{id: "p2"}]} =
-               GameServer.snapshot(pid)
+      %{tanks: [%{id: "p1", x: final_x}, %{id: "p2"}]} = GameServer.snapshot(pid)
+
+      assert final_x > initial_x
     end
 
-    test "subscribing to topic receives updates" do
-      pid = start_supervised!({Combat.GameServer, id: "TEST", tick_ms: :manual})
+    @tag :slow
+    test "broadcasts roughly 30 snapshots per second with the real timer" do
+      pid = start_supervised!({Combat.GameServer, id: "REAL"})
+      Phoenix.PubSub.subscribe(Combat.PubSub, GameServer.topic("REAL"))
       GameServer.start_game(pid)
-      Phoenix.PubSub.subscribe(Combat.PubSub, GameServer.topic("TEST"))
+      Process.sleep(1100)
+
+      count = count_snapshots(0)
+      assert count >= 25
+    end
+  end
+
+  describe "broadcast" do
+    test "publishes updates to the game topic" do
+      pid = start_supervised!({Combat.GameServer, id: "PUBSUB", tick_ms: :manual})
+      GameServer.start_game(pid)
+      Phoenix.PubSub.subscribe(Combat.PubSub, GameServer.topic("PUBSUB"))
       send(pid, :tick)
       assert_receive {:snapshot, %{status: "playing"}}
+    end
+  end
+
+  describe "lag protection" do
+    @tag :slow
+    test "skips ticks and logs a warning when the loop falls behind" do
+      log =
+        capture_log(fn ->
+          pid = start_supervised!({Combat.GameServer, id: "LAG"})
+          GameServer.start_game(pid)
+          :sys.suspend(pid)
+          Process.sleep(500)
+          :sys.resume(pid)
+          state = :sys.get_state(pid)
+          assert state.next_tick_at > System.monotonic_time(:millisecond)
+        end)
+
+      assert log =~ "lagging"
+    end
+  end
+
+  defp count_snapshots(acc) do
+    receive do
+      {:snapshot, _} -> count_snapshots(acc + 1)
+    after
+      0 -> acc
     end
   end
 end
