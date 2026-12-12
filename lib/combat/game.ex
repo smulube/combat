@@ -30,12 +30,15 @@ defmodule Combat.Game do
   end
 
   @doc """
-  Starts the game (sets status to :playing).
+  Starts the game, by changing the status to :playing if it is initially
+  :waiting. Any other status is returned unchanged.
   """
   @spec start(State.t()) :: State.t()
-  def start(%State{} = state) do
+  def start(%State{status: :waiting} = state) do
     %{state | status: :playing}
   end
+
+  def start(%State{} = state), do: state
 
   @doc """
   This function processes a single game tick, updating the state of a single
@@ -66,7 +69,7 @@ defmodule Combat.Game do
       time_left: Float.round(state.time_left, 1),
       scores: state.scores,
       winner: snapshot_winner(state.winner),
-      tanks: state.tanks |> Map.values() |> Enum.map(&Tank.snapshot/1),
+      tanks: sorted_tanks(state.tanks),
       shells: Enum.map(state.shells, &Shell.snapshot/1),
       events: Enum.map(state.events, &event_snapshot/1)
     }
@@ -155,4 +158,10 @@ defmodule Combat.Game do
 
   defp event_snapshot(%{type: :game_over} = event),
     do: %{type: Atom.to_string(event.type)}
+
+  defp sorted_tanks(tanks) do
+    tanks
+    |> Enum.sort_by(fn {k, _} -> k end)
+    |> Enum.map(fn {_, v} -> Tank.snapshot(v) end)
+  end
 end

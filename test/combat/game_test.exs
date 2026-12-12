@@ -53,8 +53,24 @@ defmodule Combat.GameTest do
   end
 
   describe "start/1" do
-    test "sets status to :playing" do
+    test "sets status to :playing if game is waiting" do
       state = Game.new(Arenas.open_field())
+
+      assert %State{status: :playing} = Game.start(state)
+    end
+
+    test "doesn't change status if game is over" do
+      state = Game.new(Arenas.open_field())
+
+      state = %{state | status: :over}
+
+      assert %State{status: :over} = Game.start(state)
+    end
+
+    test "doesn't change status if already playing" do
+      state = Game.new(Arenas.open_field())
+
+      state = %{state | status: :playing}
 
       assert %State{status: :playing} = Game.start(state)
     end
@@ -368,6 +384,13 @@ defmodule Combat.GameTest do
       decoded_snapshot = Jason.decode!(encoded_snapshot, keys: :atoms)
 
       assert ^snapshot = decoded_snapshot
+    end
+
+    test "snapshot always returns tanks in sorted order", %{state: state} do
+      snapshot = Game.snapshot(state)
+
+      tank_ids = snapshot.tanks |> Enum.map(fn t -> t.id end)
+      assert ["p1", "p2"] = tank_ids
     end
   end
 
