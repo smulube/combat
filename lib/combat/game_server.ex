@@ -1,5 +1,5 @@
 defmodule Combat.GameServer do
-  use GenServer
+  use GenServer, restart: :transient
   require Logger
 
   alias Combat.Game
@@ -13,7 +13,6 @@ defmodule Combat.GameServer do
           | {:tick_ms, pos_integer()}
           | {:tick_ms, :manual}
           | {:arena, Arena.t()}
-          | {:name, GenServer.name()}
 
   @typedoc false
   @type state() :: %{
@@ -28,9 +27,9 @@ defmodule Combat.GameServer do
 
   @spec start_link([option()]) :: GenServer.on_start()
   def start_link(opts) do
-    {genserver_opts, init_opts} = Keyword.split(opts, [:name])
+    id = Keyword.fetch!(opts, :id)
 
-    GenServer.start_link(__MODULE__, init_opts, genserver_opts)
+    GenServer.start_link(__MODULE__, opts, name: via(id))
   end
 
   @doc """
@@ -71,6 +70,14 @@ defmodule Combat.GameServer do
   @spec topic(String.t()) :: String.t()
   def topic(match_id) do
     "match:" <> match_id
+  end
+
+  @doc """
+  Return a via tuple that can be used to reference the game in the Registry.
+  """
+  @spec via(String.t()) :: {:via, Registry, {Combat.MatchRegistry, String.t()}}
+  def via(id) do
+    {:via, Registry, {Combat.MatchRegistry, id}}
   end
 
   ## Callbacks
