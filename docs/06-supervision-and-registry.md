@@ -197,7 +197,17 @@ idea: write the state to ETS every N ticks and reload it in `init`.)
   matches, then find them in the *Processes* tab (sort by name, or look under
   `Combat.MatchSupervisor` in the *Applications* tab's tree). Kill one from iex and watch a
   replacement appear with a new pid.
-- Put the registry value to use: register with `Registry.register/3`-style metadata such as the
-  mode and creation time, so `list_ids/0` can become a lobby listing.
+- Put the registry value to use. Every entry is `{key, pid, value}`, and today the value is `nil`.
+  Store a small metadata map instead (mode, creation time, status), so a lobby can list matches
+  by reading the Registry rather than calling every game:
+  - **At registration:** a via tuple can carry a value, `{:via, Registry, {registry, key, value}}`.
+    Use that form in `start_link`, and keep `via/1` for lookups (they ignore the value).
+  - **Later, when it changes:** call `Registry.update_value/3` from **inside** `GameServer` (only
+    the owning process may update its entry), e.g. when the status goes from waiting to playing.
+  - **Reading it:** add a function next to `list_ids/0` that returns `[{id, meta}]` with a
+    `Registry.select/2` match spec that also captures the value.
+
+  The value is only as fresh as the last update, and a restarted match registers again with fresh
+  metadata. Guide 09 uses this to list open matches on the home page.
 
 Next: [07 — Channels & PubSub](07-channels-and-pubsub.md)
