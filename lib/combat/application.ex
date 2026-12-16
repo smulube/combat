@@ -13,6 +13,8 @@ defmodule Combat.Application do
       {Phoenix.PubSub, name: Combat.PubSub},
       # Start a worker by calling: Combat.Worker.start_link(arg)
       # {Combat.Worker, arg},
+      {Registry, keys: :unique, name: Combat.MatchRegistry},
+      {DynamicSupervisor, name: Combat.MatchSupervisor, strategy: :one_for_one},
       # Start to serve requests, typically the last entry
       CombatWeb.Endpoint
     ]

@@ -32,6 +32,10 @@ Each child spec has a `restart` value:
 A match that ends normally (game over, everyone left) should stay dead, but one that crashed
 should come back. So matches are **`:transient`**. Set it with `use GenServer, restart: :transient`.
 
+The restart value only applies when a child exits **by itself**. When you ask the supervisor to
+stop a child with `DynamicSupervisor.terminate_child/2`, the supervisor also removes it from its
+list of children, so it is never restarted, whatever its restart value.
+
 Supervisors also have **restart intensity**, `max_restarts` within `max_seconds` (default 3 in 5).
 If children crash faster than that, the *supervisor itself* gives up and crashes, escalating to its
 parent. This stops infinite crash loops.
@@ -144,11 +148,32 @@ that list *all* matches.
 
 - `create_match/0` returns a 4-letter id, and `whereis/1` finds a pid.
 - Two `create_match/0` calls give different ids.
-- `snapshot("ZZZZ")` returns `{:error, :not_found}`.
+- `snapshot("NOPE")` returns `{:error, :not_found}`. Pick an unknown id that `create_match` can
+  never generate (`"NOPE"` contains an `O`, which the alphabet leaves out), so the test can't
+  collide with a real match by chance.
 - **The crash test:** get the pid, `Process.exit(pid, :kill)`, then wait until `whereis/1`
-  returns a **different** pid. Use a small polling helper with a timeout. Never use a bare
-  `Process.sleep`.
-- `stop_match/1` makes `whereis/1` return `nil`, and the match **stays** stopped (`:transient`).
+  returns a **different pid**. Use a small polling helper with a timeout. Never use a bare
+  `Process.sleep`. Make sure the condition you wait for rules out `nil`: for a moment after the
+  kill, the old entry is gone and the new process isn't registered yet, and `nil != old_pid` would
+  pass without anything having restarted.
+- `stop_match/1` makes `whereis/1` (eventually) return `nil`. The Registry removes entries
+  asynchronously, so wait for it with the same polling helper. The match stays stopped because
+  `terminate_child/2` removes it from the supervisor, **not** because of `:transient`: this test
+  passes with any restart value.
+- **Optional, the `:transient` test:** stop the match with `GenServer.stop(pid)` instead. That
+  exits with `:normal` without going through the supervisor, which is exactly the case
+  `:transient` handles. Check that no **new** pid appears under the id.
+
+<details><summary>Hint: proving nothing restarted</summary>
+
+A negative ("no restart happened") has no event to wait for. After `GenServer.stop(pid)` returns
+(it waits for the process to die), make a synchronous call to the supervisor, such as
+`DynamicSupervisor.which_children(Combat.MatchSupervisor)`. A restart would have re-registered the
+id before that call returns, so now `whereis(id)` must be `nil` or the old pid (if the Registry
+hasn't caught up), never a different live pid.
+
+Prove the test can fail: temporarily switch `GameServer` to `restart: :permanent` and run it.
+</details>
 
 ## Checkpoint
 
@@ -172,7 +197,17 @@ idea: write the state to ETS every N ticks and reload it in `init`.)
   matches, then find them in the *Processes* tab (sort by name, or look under
   `Combat.MatchSupervisor` in the *Applications* tab's tree). Kill one from iex and watch a
   replacement appear with a new pid.
-- Put the registry value to use: register with `Registry.register/3`-style metadata such as the
-  mode and creation time, so `list_ids/0` can become a lobby listing.
+- Put the registry value to use. Every entry is `{key, pid, value}`, and today the value is `nil`.
+  Store a small metadata map instead (mode, creation time, status), so a lobby can list matches
+  by reading the Registry rather than calling every game:
+  - **At registration:** a via tuple can carry a value, `{:via, Registry, {registry, key, value}}`.
+    Use that form in `start_link`, and keep `via/1` for lookups (they ignore the value).
+  - **Later, when it changes:** call `Registry.update_value/3` from **inside** `GameServer` (only
+    the owning process may update its entry), e.g. when the status goes from waiting to playing.
+  - **Reading it:** add a function next to `list_ids/0` that returns `[{id, meta}]` with a
+    `Registry.select/2` match spec that also captures the value.
+
+  The value is only as fresh as the last update, and a restarted match registers again with fresh
+  metadata. Guide 09 uses this to list open matches on the home page.
 
 Next: [07 — Channels & PubSub](07-channels-and-pubsub.md)
