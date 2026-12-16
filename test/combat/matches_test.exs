@@ -14,6 +14,7 @@ defmodule Combat.MatchesTest do
       pid = Matches.whereis(id)
       assert is_pid(pid)
       assert Matches.exists?(id)
+      assert String.match?(id, ~r/[ABCDEFGHJKMNPQRSTUVWXYZ]{4}/)
     end
 
     test "a second game gets a new id", %{id: id} do
@@ -28,6 +29,10 @@ defmodule Combat.MatchesTest do
 
     test "whereis returns nil for unknown id" do
       assert nil == Matches.whereis(@unknown_id)
+    end
+
+    test "exists? returns false for unknown id" do
+      refute Matches.exists?(@unknown_id)
     end
   end
 
@@ -85,6 +90,10 @@ defmodule Combat.MatchesTest do
         nil == Matches.whereis(id)
       end)
     end
+
+    test "stop for unknown id returns not found" do
+      assert {:error, :not_found} = Matches.stop_match(@unknown_id)
+    end
   end
 
   describe "crashes" do
@@ -97,6 +106,45 @@ defmodule Combat.MatchesTest do
       assert_eventually(fn ->
         new_pid = Matches.whereis(id)
         is_pid(new_pid) and new_pid != pid
+      end)
+    end
+  end
+
+  describe "list_matches/0" do
+    setup :create_match
+
+    test "a new match shows up in list matches as :waiting", %{id: id} do
+      assert_eventually(fn ->
+        matches = Matches.list_matches()
+        {_, %{status: status}} = Enum.find(matches, fn match -> elem(match, 0) == id end)
+        status == :waiting
+      end)
+    end
+
+    test "a new match changes to :playing once it starts", %{id: id} do
+      assert :ok = Matches.start_game(id)
+
+      assert_eventually(fn ->
+        matches = Matches.list_matches()
+        {_, %{status: status}} = Enum.find(matches, fn match -> elem(match, 0) == id end)
+        status == :playing
+      end)
+    end
+
+    test "restarted match gets new metadata", %{id: id} do
+      assert :ok = Matches.start_game(id)
+
+      assert [{_id, %{created_at: created_at}}] = Matches.list_matches()
+
+      assert pid = Matches.whereis(id)
+      Process.exit(pid, :kill)
+
+      assert_eventually(fn ->
+        {_, %{created_at: new_created_at}} =
+          Enum.find(Matches.list_matches(), fn match -> elem(match, 0) == id end)
+
+        # :gt when new_created_at after created_at
+        DateTime.compare(new_created_at, created_at) == :gt
       end)
     end
   end

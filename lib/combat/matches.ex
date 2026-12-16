@@ -48,6 +48,16 @@ defmodule Combat.Matches do
   end
 
   @doc """
+  Returns a list of all matches (id and metadata) in the registry.
+  """
+  @spec list_matches() :: [{String.t(), GameServer.meta()}]
+  def list_matches() do
+    Registry.select(Combat.MatchRegistry, [
+      {{:"$1", :_, :"$2"}, [{:is_map_key, :status, :"$2"}], [{{:"$1", :"$2"}}]}
+    ])
+  end
+
+  @doc """
   Sets an input onto the specified game. This always returns :ok whether the
   game is found or not, so does nothing if no match with that id is running.
   """

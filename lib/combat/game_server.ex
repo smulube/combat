@@ -23,13 +23,26 @@ defmodule Combat.GameServer do
           dt: float()
         }
 
+  @typedoc """
+  Metadata attached to the process in the registry.
+  """
+  @type meta() :: %{
+          created_at: DateTime.t(),
+          status: :waiting | :playing | :over
+        }
+
   @default_tick_ms 33
 
   @spec start_link([option()]) :: GenServer.on_start()
   def start_link(opts) do
     id = Keyword.fetch!(opts, :id)
 
-    GenServer.start_link(__MODULE__, opts, name: via(id))
+    GenServer.start_link(__MODULE__, opts,
+      name:
+        via(id, %{
+          created_at: DateTime.utc_now()
+        })
+    )
   end
 
   @doc """
@@ -73,11 +86,13 @@ defmodule Combat.GameServer do
   end
 
   @doc """
-  Return a via tuple that can be used to reference the game in the Registry.
+  Return a via tuple that can be used to reference the game in the Registry. The
+  meta field only matters at registration, later lookups ignore this field.
   """
-  @spec via(String.t()) :: {:via, Registry, {Combat.MatchRegistry, String.t()}}
-  def via(id) do
-    {:via, Registry, {Combat.MatchRegistry, id}}
+  @spec via(String.t(), meta() | nil) ::
+          {:via, Registry, {Combat.MatchRegistry, String.t(), meta() | nil}}
+  def via(id, meta \\ nil) do
+    {:via, Registry, {Combat.MatchRegistry, id, meta}}
   end
 
   ## Callbacks
@@ -100,6 +115,8 @@ defmodule Combat.GameServer do
       dt: dt
     }
 
+    put_status(id, initial_state.game.status)
+
     {:ok, initial_state}
   end
 
@@ -109,6 +126,8 @@ defmodule Combat.GameServer do
 
     if state.game.status != started_game.status do
       Logger.info("Match started")
+
+      put_status(state.id, started_game.status)
     end
 
     state = %{state | game: started_game}
@@ -138,8 +157,12 @@ defmodule Combat.GameServer do
 
     :telemetry.execute([:combat, :tick], %{duration: duration}, %{match_id: state.id})
 
-    if state.game.status != game.status and game.status == :over do
-      Logger.info("Match ended")
+    if state.game.status != game.status do
+      put_status(state.id, game.status)
+
+      if game.status == :over do
+        Logger.info("Match ended")
+      end
     end
 
     Phoenix.PubSub.broadcast(Combat.PubSub, topic(state.id), {:snapshot, Game.snapshot(game)})
@@ -172,4 +195,13 @@ defmodule Combat.GameServer do
   end
 
   defp tick_dt(:manual), do: @default_tick_ms / 1000
+
+  defp put_status(id, status) do
+    {_new, _old} =
+      Registry.update_value(Combat.MatchRegistry, id, fn current ->
+        Map.put(current, :status, status)
+      end)
+
+    :ok
+  end
 end
